@@ -212,6 +212,7 @@
   /* ---------- question stubs ---------- */
 
   var picked = null;
+  var current = null;
 
   function writeAnswer(o, chosen) {
     var sid = SID;
@@ -225,6 +226,7 @@
     var o = { id: id, category: cat, subtopic: sub, difficulty: diff };
 
     function needQ() {
+      current = o;
       if (o._q !== undefined) return;
       var v = dbGetSync('q/' + id);
       if (v) { o._q = v.q; o._o = v.o; }
@@ -232,6 +234,7 @@
     }
 
     function needA() {
+      current = o;
       if (o._i !== undefined) return;
       var chosen = picked && picked.id === id ? picked.chosen : -1;
       var w = writeAnswer(o, chosen);
@@ -295,16 +298,18 @@
     if (!el || !el.getAttribute) return;
     var act = el.getAttribute('data-act');
     var r = window.__round;
-    if (!r || !r.list) return;
-    var cur = r.list[r.idx];
+    var cur = current || (r && r.list ? r.list[r.idx] : null);
+    if (!cur) return;
     if (act === 'pick') {
       var i = +el.getAttribute('data-i');
-      if (cur) { picked = { id: cur.id, chosen: i }; reveal(cur, i); }
-      prefetchQ(r.list[r.idx + 1]);
+      picked = { id: cur.id, chosen: i };
+      reveal(cur, i);
+      if (r && r.list) prefetchQ(r.list[r.idx + 1]);
     } else if (act === 'skip') {
-      if (cur) { picked = { id: cur.id, chosen: -1 }; reveal(cur, -1); }
-      prefetchQ(r.list[r.idx + 1]);
-    } else if (act === 'next') {
+      picked = { id: cur.id, chosen: -1 };
+      reveal(cur, -1);
+      if (r && r.list) prefetchQ(r.list[r.idx + 1]);
+    } else if (act === 'next' && r && r.list) {
       prefetchQ(r.list[r.idx + 1]);
       prefetchQ(r.list[r.idx + 2]);
     }
@@ -435,7 +440,7 @@
 
   function boot() {
     showOverlay('جارٍ تحميل فُسحة…');
-    signIn().catch(function () {});
+    signIn().then(function () { return ensureSession(); }).catch(function () {});
     appCheckToken().catch(function () {});
     Promise.resolve(TOC)
       .then(function (toc) {
