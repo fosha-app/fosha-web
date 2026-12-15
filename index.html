@@ -4,19 +4,33 @@
 @font-face{font-family:"SansAr";src:url(20-font-sans.woff2)format("woff2");font-weight:400;font-display:block}
 @font-face{font-family:"SansAr";src:url(21-font-sans-sb.woff2)format("woff2");font-weight:600;font-display:block}
 </style></head><body><div id="app"></div><script>
-/* فُسحة — نسخة الويب: لودر البنك المجزّأ + بدائل الجسر الأصلي.
-   تحمّل فهرس الأسئلة أولًا (حقول التوجيه فقط)، ثم تُحمّل أسئلة القسم المختار عند الحاجة. */
+/* فُسحة — نسخة الويب المحمية: سؤال واحد لكل طلب، والكشف بعد الإجابة فقط. */
 (function () {
   'use strict';
 
-  var INDEX_URL = '5-bank-index.json';
-  var CHUNK_MAP = {"السيرة": "6-bank-01.json", "التاريخ": "7-bank-02.json", "الأخلاق والآداب": "8-bank-03.json", "اللغة العربية": "9-bank-04.json", "الفقه": "10-bank-05.json", "القرآن": "11-bank-06.json", "الكتب والمؤلفون": "12-bank-07.json", "الحديث": "13-bank-08.json", "البيئة": "14-bank-09.json", "العقيدة": "15-bank-10.json", "معرفة عامة": "16-bank-11.json", "الجغرافيا": "17-bank-12.json"};
-  var IDX = Object.create(null);      // id -> position in the questions array
-  var CAT_FILE = Object.create(null); // category -> chunk file
-  var loaded = Object.create(null);   // category -> true
-  var loading = Object.create(null);  // category -> Promise
-  var overlay = null;
-  var overlayText = null;
+  var CFG = window.__FOSHA_CFG = {
+    apiKey: 'AIzaSyCuFfncXP-wObS6Ow7lqPY_KDddPxp-Uwg',
+    databaseURL: 'https://fosha-web-default-rtdb.firebaseio.com',
+    projectId: 'fosha-web',
+    projectNumber: '523657011063',
+    appId: '1:523657011063:web:e477e13af6a2efa0b68b72',
+    recaptchaSiteKey: '',
+    recaptchaAction: 'fosha_web',
+    maxAnswersPerSession: 60
+  };
+
+  var AUTH = { token: null, uid: null, refresh: null, exp: 0, ready: null };
+  var AC = { token: null, exp: 0, ready: null, script: null };
+  var SID = null;
+  var SESS_N = 0;
+  var TOC = {"v":2,"cats":[{"i":1,"name":"الأخلاق والآداب","subs":[{"i":1,"name":"آداب العالم والمتعلم","e":81,"h":73},{"i":2,"name":"آداب العبادات","e":11,"h":3},{"i":3,"name":"أحكام وآداب الزواج","e":7,"h":3},{"i":4,"name":"التعامل مع الأهل","e":68,"h":39},{"i":5,"name":"التعامل مع الناس","e":48,"h":43},{"i":6,"name":"الزهد والرقائق","e":153,"h":80},{"i":7,"name":"السلوكيات اليومية","e":111,"h":95},{"i":8,"name":"معاملة غير المسلمين","e":33,"h":24}]},{"i":2,"name":"البيئة","subs":[{"i":1,"name":"حشرات","e":29,"h":62},{"i":2,"name":"حيوان","e":48,"h":76},{"i":3,"name":"ظواهر طبيعية","e":155,"h":208}]},{"i":3,"name":"التاريخ","subs":[{"i":1,"name":"الخلفاء الراشدون","e":26,"h":18},{"i":2,"name":"العصر الأموي","e":11,"h":23},{"i":3,"name":"العصر العباسي","e":3,"h":8},{"i":4,"name":"العصر العثماني","e":4,"h":4},{"i":5,"name":"شخصيات تاريخية","e":21,"h":28},{"i":6,"name":"متنوع","e":133,"h":228},{"i":7,"name":"مدن تاريخية","e":54,"h":89},{"i":8,"name":"معارك وفتوحات","e":40,"h":88}]},{"i":4,"name":"الجغرافيا","subs":[{"i":1,"name":"دول","e":109,"h":95},{"i":2,"name":"عملات","e":27,"h":77},{"i":3,"name":"مدن تاريخية","e":1,"h":3},{"i":4,"name":"مدن وعواصم","e":65,"h":59},{"i":5,"name":"مسطحات مائية","e":64,"h":68}]},{"i":5,"name":"الحديث","subs":[{"i":1,"name":"أحاديث مشهورة","e":12,"h":12},{"i":2,"name":"أذكار","e":39,"h":32},{"i":3,"name":"رواة","e":8,"h":23},{"i":4,"name":"غريب","e":2,"h":1},{"i":5,"name":"مصطلح حديث","e":11,"h":19},{"i":6,"name":"معلومات حديثية","e":162,"h":174}]},{"i":6,"name":"السيرة","subs":[{"i":1,"name":"آل البيت","e":17,"h":10},{"i":2,"name":"أحداث","e":229,"h":212},{"i":3,"name":"شمائل","e":28,"h":18},{"i":4,"name":"صحابة","e":82,"h":95},{"i":5,"name":"صحابيات","e":38,"h":56},{"i":6,"name":"معجزات","e":21,"h":13}]},{"i":7,"name":"العقيدة","subs":[{"i":1,"name":"الأسماء الحسنى","e":47,"h":50},{"i":2,"name":"الإيمان بالله","e":160,"h":108},{"i":3,"name":"الفرق والمذاهب","e":72,"h":118}]},{"i":8,"name":"الفقه","subs":[{"i":1,"name":"زكاة","e":62,"h":61},{"i":2,"name":"زواج ومواريث","e":76,"h":72},{"i":3,"name":"صيام","e":96,"h":45},{"i":4,"name":"فقه متنوع","e":454,"h":373}]},{"i":9,"name":"القرآن","subs":[{"i":1,"name":"أسباب النزول","e":18,"h":15},{"i":2,"name":"تجويد","e":19,"h":68},{"i":3,"name":"تفسير وكلمات","e":155,"h":210},{"i":4,"name":"قصص قرآني","e":70,"h":43},{"i":5,"name":"معلومات قرآنية","e":336,"h":300}]},{"i":10,"name":"الكتب والمؤلفون","subs":[{"i":1,"name":"علوم قرآن","e":9,"h":28},{"i":2,"name":"متنوع","e":187,"h":341}]},{"i":11,"name":"اللغة العربية","subs":[{"i":1,"name":"الأمثال","e":56,"h":22},{"i":2,"name":"شعر","e":74,"h":147},{"i":3,"name":"صرف","e":64,"h":63},{"i":4,"name":"مترادفات وألفاظ","e":164,"h":149},{"i":5,"name":"نحو","e":126,"h":145}]},{"i":12,"name":"معرفة عامة","subs":[{"i":1,"name":"ألغاز","e":25,"h":18},{"i":2,"name":"حاسب","e":24,"h":24},{"i":3,"name":"رياضيات","e":84,"h":54},{"i":4,"name":"علم النفس","e":22,"h":30},{"i":5,"name":"فكر","e":24,"h":20},{"i":6,"name":"معلومات عامة","e":26,"h":28}]}]};
+
+  function now() { return Date.now(); }
+  function pad3(n) { return ('00' + n).slice(-3); }
+
+  /* ---------- overlay ---------- */
+
+  var overlay = null, overlayText = null;
 
   function showOverlay(msg) {
     if (!overlay) {
@@ -32,58 +46,266 @@
     overlay.style.display = 'flex';
   }
 
-  function hideOverlay() {
-    if (overlay) overlay.style.display = 'none';
-  }
+  function hideOverlay() { if (overlay) overlay.style.display = 'none'; }
 
-  function mergeChunk(cat, data) {
-    var arr = window.__FOSHA_ARR;
-    if (!arr) return;
-    var list = (data && data.questions) || [];
-    for (var i = 0; i < list.length; i++) {
-      var q = list[i];
-      var pos = IDX[q.id];
-      if (pos !== undefined) arr[pos] = q;
-    }
-    loaded[cat] = true;
-  }
+  function fail(msg) { showOverlay(msg); }
 
-  function loadChunk(cat) {
-    if (loaded[cat]) return Promise.resolve();
-    if (loading[cat]) return loading[cat];
-    var file = CHUNK_MAP[cat];
-    if (!file) return Promise.resolve();
-    loading[cat] = fetch(file, { cache: 'force-cache' })
+  /* ---------- auth / app check ---------- */
+
+  function postJSON(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) {
-        if (!r.ok) throw new Error('chunk ' + cat + ' ' + r.status);
-        return r.json();
-      })
-      .then(function (data) {
-        mergeChunk(cat, data);
-        delete loading[cat];
-      })
-      .catch(function (err) {
-        delete loading[cat];
-        throw err;
+        return r.text().then(function (t) {
+          var j = {};
+          try { j = JSON.parse(t); } catch (e) {}
+          if (!r.ok) throw new Error('http ' + r.status + ' ' + String(t).slice(0, 160));
+          return j;
+        });
       });
-    return loading[cat];
   }
 
-  // يُنادى من app.js قبل بدء الجولة: يضمن وجود أسئلة القسم (أو كل الأقسام لو الاختيار مفتوح)
-  window.__ensureCat = function (cat) {
-    var keys;
-    if (cat) keys = [cat];
-    else keys = Object.keys(CHUNK_MAP);
-    var todo = keys.filter(function (k) { return !loaded[k]; });
-    if (!todo.length) return Promise.resolve();
-    showOverlay(cat ? 'جارٍ تحميل أسئلة القسم…' : 'جارٍ تحميل أسئلة كل الأقسام…');
-    return Promise.all(todo.map(loadChunk)).then(hideOverlay, function (err) {
-      showOverlay('تعذّر تحميل الأسئلة. تأكّد من الاتصال ثم أعد المحاولة.');
-      throw err;
+  function signIn() {
+    if (AUTH.ready) return AUTH.ready;
+    AUTH.ready = postJSON('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + CFG.apiKey, { returnSecureToken: true })
+      .then(function (j) {
+        AUTH.token = j.idToken;
+        AUTH.uid = j.localId;
+        AUTH.refresh = j.refreshToken;
+        AUTH.exp = now() + (parseInt(j.expiresIn, 10) - 120) * 1000;
+        return AUTH;
+      });
+    return AUTH.ready;
+  }
+
+  function refreshAuth() {
+    return postJSON('https://securetoken.googleapis.com/v1/token?key=' + CFG.apiKey, { grant_type: 'refresh_token', refresh_token: AUTH.refresh })
+      .then(function (j) {
+        AUTH.token = j.id_token;
+        AUTH.uid = j.user_id;
+        AUTH.refresh = j.refresh_token;
+        AUTH.exp = now() + (parseInt(j.expires_in, 10) - 120) * 1000;
+        return AUTH;
+      });
+  }
+
+  function authToken() {
+    if (!AUTH.token) return signIn().then(function () { return AUTH.token; });
+    if (now() > AUTH.exp) return refreshAuth().then(function () { return AUTH.token; });
+    return Promise.resolve(AUTH.token);
+  }
+
+  function loadRecaptcha() {
+    if (!CFG.recaptchaSiteKey) return Promise.resolve(false);
+    if (window.grecaptcha && window.grecaptcha.execute) return Promise.resolve(true);
+    if (AC.script) return AC.script;
+    AC.script = new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = 'https://www.google.com/recaptcha/api.js?render=' + encodeURIComponent(CFG.recaptchaSiteKey);
+      s.async = true;
+      s.onload = function () {
+        if (window.grecaptcha && window.grecaptcha.ready) window.grecaptcha.ready(function () { res(true); });
+        else res(!!(window.grecaptcha && window.grecaptcha.execute));
+      };
+      s.onerror = function () { rej(new Error('recaptcha load')); };
+      document.head.appendChild(s);
     });
+    return AC.script;
+  }
+
+  function appCheckToken() {
+    if (!CFG.recaptchaSiteKey || !CFG.appId || !CFG.projectNumber) return Promise.resolve(null);
+    if (AC.token && now() < AC.exp) return Promise.resolve(AC.token);
+    if (AC.ready) return AC.ready;
+    AC.ready = loadRecaptcha()
+      .then(function (ok) {
+        if (!ok) return null;
+        return new Promise(function (res) {
+          try {
+            window.grecaptcha.execute(CFG.recaptchaSiteKey, { action: CFG.recaptchaAction }).then(res, function () { res(null); });
+          } catch (e) { res(null); }
+        });
+      })
+      .then(function (rt) {
+        if (!rt) return null;
+        return postJSON('https://content-firebaseappcheck.googleapis.com/v1/projects/' + CFG.projectNumber + '/apps/' + CFG.appId + ':exchangeRecaptchaV3Token?key=' + CFG.apiKey, { recaptcha_v3_token: rt })
+          .then(function (j) {
+            AC.token = j.token;
+            AC.exp = now() + ((parseInt(j.ttl, 10) || 1800) - 120) * 1000;
+            return AC.token;
+          })
+          .catch(function () { return null; });
+      })
+      .catch(function () { return null; })
+      .then(function (t) { AC.ready = null; return t; });
+    return AC.ready;
+  }
+
+  /* ---------- database (REST) ---------- */
+
+  function dbPath(path) { return CFG.databaseURL + '/' + path + '.json'; }
+
+  function dbGet(path) {
+    return Promise.all([authToken(), appCheckToken()]).then(function (v) {
+      var h = {};
+      if (v[1]) h['X-Firebase-AppCheck'] = v[1];
+      return fetch(dbPath(path) + '?auth=' + encodeURIComponent(v[0]), { headers: h }).then(function (r) {
+        if (r.status === 401) throw new Error('auth');
+        if (r.status === 403) throw new Error('denied');
+        if (!r.ok) throw new Error('db ' + r.status);
+        return r.json();
+      });
+    });
+  }
+
+  function dbPut(path, val) {
+    return Promise.all([authToken(), appCheckToken()]).then(function (v) {
+      var h = { 'Content-Type': 'application/json' };
+      if (v[1]) h['X-Firebase-AppCheck'] = v[1];
+      return fetch(dbPath(path) + '?auth=' + encodeURIComponent(v[0]), { method: 'PUT', headers: h, body: JSON.stringify(val) })
+        .then(function (r) {
+          if (r.ok) return r.json();
+          return r.text().then(function (t) { throw new Error('put ' + r.status + ' ' + String(t).slice(0, 120)); });
+        });
+    });
+  }
+
+  function dbGetSync(path) {
+    if (!AUTH.token) return null;
+    var x = new XMLHttpRequest();
+    x.open('GET', dbPath(path) + '?auth=' + encodeURIComponent(AUTH.token), false);
+    if (AC.token) x.setRequestHeader('X-Firebase-AppCheck', AC.token);
+    try { x.send(null); } catch (e) { return null; }
+    if (x.status !== 200 || !x.responseText) return null;
+    try { return JSON.parse(x.responseText); } catch (e) { return null; }
+  }
+
+  function dbPutSync(path, val) {
+    if (!AUTH.token) return false;
+    var x = new XMLHttpRequest();
+    x.open('PUT', dbPath(path) + '?auth=' + encodeURIComponent(AUTH.token), false);
+    x.setRequestHeader('Content-Type', 'application/json');
+    if (AC.token) x.setRequestHeader('X-Firebase-AppCheck', AC.token);
+    try { x.send(JSON.stringify(val)); } catch (e) { return false; }
+    return x.status === 200;
+  }
+
+  /* ---------- session ---------- */
+
+  function newSession() {
+    SID = 'r' + now().toString(36) + Math.random().toString(36).slice(2, 7);
+    SESS_N = 0;
+    return SID;
+  }
+
+  function ensureSession() {
+    if (!SID) newSession();
+    var sid = SID;
+    return authToken()
+      .then(function () { return dbPut('u/' + AUTH.uid + '/cur', sid); })
+      .then(function () { return sid; });
+  }
+
+  /* ---------- question stubs ---------- */
+
+  var picked = null;
+
+  function writeAnswer(o, chosen) {
+    var sid = SID;
+    if (!sid || !AUTH.uid) return false;
+    SESS_N += 1;
+    if (!dbPutSync('c/' + AUTH.uid + '/' + sid, SESS_N)) return false;
+    return dbPutSync('s/' + AUTH.uid + '/' + sid + '/' + o.id, { i: chosen, t: now() });
+  }
+
+  function makeStub(id, cat, sub, diff) {
+    var o = { id: id, category: cat, subtopic: sub, difficulty: diff };
+
+    function needQ() {
+      if (o._q !== undefined) return;
+      var v = dbGetSync('q/' + id);
+      if (v) { o._q = v.q; o._o = v.o; }
+      else { o._q = ''; o._o = ['', '', '', '']; }
+    }
+
+    function needA() {
+      if (o._i !== undefined) return;
+      var chosen = picked && picked.id === id ? picked.chosen : -1;
+      writeAnswer(o, chosen);
+      var v = dbGetSync('a/' + id);
+      if (v) { o._i = v.i; o._src = v.src; }
+      else { o._i = -1; o._src = ''; }
+    }
+
+    Object.defineProperty(o, 'question', { configurable: true, enumerable: true, get: function () { needQ(); return o._q; } });
+    Object.defineProperty(o, 'options', { configurable: true, enumerable: true, get: function () { needQ(); return o._o; } });
+    Object.defineProperty(o, 'correctIndex', { configurable: true, enumerable: true, get: function () { needA(); return o._i; } });
+    Object.defineProperty(o, 'source', { configurable: true, enumerable: true, get: function () { needA(); return o._src; } });
+    return o;
+  }
+
+  function prefetchQ(o) {
+    if (!o || !o.id || o._q !== undefined) return Promise.resolve();
+    if (o.__pq) return o.__pq;
+    o.__pq = dbGet('q/' + o.id)
+      .then(function (v) { if (v) { o._q = v.q; o._o = v.o; } })
+      .catch(function () {})
+      .then(function () { o.__pq = null; });
+    return o.__pq;
+  }
+
+  function reveal(o, chosen) {
+    if (!o || !o.id || o._i !== undefined) return Promise.resolve();
+    if (o.__pa) return o.__pa;
+    o.__pa = ensureSession()
+      .then(function (sid) {
+        SESS_N += 1;
+        return dbPut('c/' + AUTH.uid + '/' + sid, SESS_N);
+      })
+      .then(function (sid) {
+        var s = SID;
+        return dbPut('s/' + AUTH.uid + '/' + s + '/' + o.id, { i: chosen, t: now() });
+      })
+      .then(function () { return dbGet('a/' + o.id); })
+      .then(function (v) { if (v) { o._i = v.i; o._src = v.src; } })
+      .catch(function () {})
+      .then(function () { o.__pa = null; });
+    return o.__pa;
+  }
+
+  /* ---------- hooks used by app.js ---------- */
+
+  window.__ensureCat = function () {
+    return authToken().then(function () { return null; }).catch(function () { return null; });
   };
 
-  /* ---------- بدائل الجسر الأصلي ---------- */
+  window.__preload = function (round) {
+    window.__round = round;
+    if (!round || !round.list || !round.list.length) return Promise.resolve();
+    return prefetchQ(round.list[0]);
+  };
+
+  document.addEventListener('click', function (ev) {
+    var el = ev.target;
+    while (el && el !== document && !(el.getAttribute && el.getAttribute('data-act'))) el = el.parentNode;
+    if (!el || !el.getAttribute) return;
+    var act = el.getAttribute('data-act');
+    var r = window.__round;
+    if (!r || !r.list) return;
+    var cur = r.list[r.idx];
+    if (act === 'pick') {
+      var i = +el.getAttribute('data-i');
+      if (cur) { picked = { id: cur.id, chosen: i }; reveal(cur, i); }
+      prefetchQ(r.list[r.idx + 1]);
+    } else if (act === 'skip') {
+      if (cur) { picked = { id: cur.id, chosen: -1 }; reveal(cur, -1); }
+      prefetchQ(r.list[r.idx + 1]);
+    } else if (act === 'next') {
+      prefetchQ(r.list[r.idx + 1]);
+      prefetchQ(r.list[r.idx + 2]);
+    }
+  }, true);
+
+  /* ---------- native bridge replacements ---------- */
 
   var audio = null;
   var audioTried = false;
@@ -189,40 +411,44 @@
     maybeAskNotify: function () {}
   };
 
-  /* ---------- الإقلاع: الفهرس ثم app.js ---------- */
+  /* ---------- boot: toc -> stubs -> app ---------- */
+
+  function buildStubs(toc) {
+    var out = [];
+    var cats = (toc && toc.cats) || [];
+    for (var ci = 0; ci < cats.length; ci++) {
+      var c = cats[ci];
+      for (var si = 0; si < c.subs.length; si++) {
+        var s = c.subs[si];
+        var e = s.e || 0, h = s.h || 0, n;
+        for (n = 1; n <= e; n++) out.push(makeStub(c.i + '-' + s.i + '-e-' + pad3(n), c.name, s.name, 'easy'));
+        for (n = 1; n <= h; n++) out.push(makeStub(c.i + '-' + s.i + '-h-' + pad3(n), c.name, s.name, 'hard'));
+      }
+    }
+    return out;
+  }
 
   function boot() {
     showOverlay('جارٍ تحميل فُسحة…');
-    fetch(INDEX_URL, { cache: 'force-cache' })
-      .then(function (r) {
-        if (!r.ok) throw new Error('index ' + r.status);
-        return r.json();
-      })
-      .then(function (bank) {
-        window.FOSHA_BANK = bank;
-        var qs = bank.questions || [];
-        for (var i = 0; i < qs.length; i++) {
-          IDX[qs[i].id] = i;
-          if (false) {
-            
-          }
-        }
+    signIn().catch(function () {});
+    appCheckToken().catch(function () {});
+    Promise.resolve(TOC)
+      .then(function (toc) {
+        var stubs = buildStubs(toc);
+        window.FOSHA_BANK = { questions: stubs, meta: {}, counts: {}, chunkMap: {} };
+        window.__FOSHA_ARR = stubs;
         var s = document.createElement('script');
         s.src = '2-app.js';
         s.onload = function () { hideOverlay(); };
-        s.onerror = function () { showOverlay('تعذّر تحميل اللعبة. أعد تحميل الصفحة.'); };
+        s.onerror = function () { fail('تعذّر تحميل اللعبة. أعد تحميل الصفحة.'); };
         document.body.appendChild(s);
       })
       .catch(function () {
-        showOverlay('تعذّر تحميل بيانات اللعبة. تأكّد من الاتصال ثم أعد تحميل الصفحة.');
+        fail('تعذّر تحميل بيانات اللعبة. تأكّد من الاتصال ثم أعد تحميل الصفحة.');
       });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();
-
 </script></body></html>
