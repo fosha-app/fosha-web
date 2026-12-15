@@ -14,7 +14,7 @@
     projectId: 'fosha-web',
     projectNumber: '523657011063',
     appId: '1:523657011063:web:e477e13af6a2efa0b68b72',
-    recaptchaSiteKey: '6LeOCEguAAAAAB--rz31JZTBHuvWEbQ7aK85K4-3',
+    recaptchaSiteKey: '6Lfx1EcuAAAAAIx4sPCwzsepjluhttU9EywIL0pI',
     recaptchaAction: 'fosha_web',
     maxAnswersPerSession: 60
   };
@@ -98,15 +98,15 @@
 
   function loadRecaptcha() {
     if (!CFG.recaptchaSiteKey) return Promise.resolve(false);
-    if (window.grecaptcha && window.grecaptcha.execute) return Promise.resolve(true);
+    if (window.grecaptcha && window.grecaptcha.enterprise && window.grecaptcha.enterprise.execute) return Promise.resolve(true);
     if (AC.script) return AC.script;
     AC.script = new Promise(function (res, rej) {
       var s = document.createElement('script');
-      s.src = 'https://www.google.com/recaptcha/api.js?render=' + encodeURIComponent(CFG.recaptchaSiteKey);
+      s.src = 'https://www.google.com/recaptcha/enterprise.js?render=' + encodeURIComponent(CFG.recaptchaSiteKey);
       s.async = true;
       s.onload = function () {
-        if (window.grecaptcha && window.grecaptcha.ready) window.grecaptcha.ready(function () { res(true); });
-        else res(!!(window.grecaptcha && window.grecaptcha.execute));
+        if (window.grecaptcha && window.grecaptcha.enterprise && window.grecaptcha.enterprise.ready) window.grecaptcha.enterprise.ready(function () { res(true); });
+        else res(!!(window.grecaptcha && window.grecaptcha.enterprise && window.grecaptcha.enterprise.execute));
       };
       s.onerror = function () { rej(new Error('recaptcha load')); };
       document.head.appendChild(s);
@@ -123,13 +123,13 @@
         if (!ok) return null;
         return new Promise(function (res) {
           try {
-            window.grecaptcha.execute(CFG.recaptchaSiteKey, { action: CFG.recaptchaAction }).then(res, function () { res(null); });
+            window.grecaptcha.enterprise.execute(CFG.recaptchaSiteKey, { action: CFG.recaptchaAction }).then(res, function () { res(null); });
           } catch (e) { res(null); }
         });
       })
       .then(function (rt) {
         if (!rt) return null;
-        return postJSON('https://content-firebaseappcheck.googleapis.com/v1/projects/' + CFG.projectNumber + '/apps/' + CFG.appId + ':exchangeRecaptchaV3Token?key=' + CFG.apiKey, { recaptcha_v3_token: rt })
+        return postJSON('https://content-firebaseappcheck.googleapis.com/v1/projects/' + CFG.projectNumber + '/apps/' + CFG.appId + ':exchangeRecaptchaEnterpriseToken?key=' + CFG.apiKey, { recaptcha_enterprise_token: rt })
           .then(function (j) {
             AC.token = j.token;
             AC.exp = now() + ((parseInt(j.ttl, 10) || 1800) - 120) * 1000;
